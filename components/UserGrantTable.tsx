@@ -500,28 +500,56 @@ export default function UserGrantTable() {
         </div>
         
         {searchQuery.trim() && (
-          <div className="mt-2 flex flex-col sm:flex-row sm:items-center gap-2 text-sm">
-            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${
-              currentResultsCount > 0 
-                ? 'bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300' 
-                : 'bg-yellow-100 dark:bg-yellow-900/50 text-yellow-700 dark:text-yellow-300'
-            }`}>
-              {currentResultsCount > 0 ? (
-                <CheckIcon className="h-4 w-4" />
-              ) : (
-                <ExclamationIcon className="h-4 w-4" />
-              )}
-              <span className="font-medium">
-                {currentResultsCount > 0
-                  ? `找到 ${currentResultsCount} 个${currentResultsCount !== 1 ? '' : ''}匹配"${searchQuery}"的用户`
-                  : `未找到匹配"${searchQuery}"的用户`
-                }
-              </span>
+          <div className="mt-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-sm">
+              <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full transition-all duration-300 ${
+                currentResultsCount > 0 
+                  ? 'bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-300' 
+                  : 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300'
+              } ${
+                showSearchAnimation ? 'scale-[1.02]' : 'scale-100'
+              }`}>
+                {currentResultsCount > 0 ? (
+                  <CheckIcon className="h-4 w-4 flex-shrink-0" />
+                ) : (
+                  <SearchIcon className="h-4 w-4 flex-shrink-0" />
+                )}
+                <span className="font-medium whitespace-nowrap">
+                  {currentResultsCount > 0
+                    ? `找到 ${currentResultsCount} 个匹配"${searchQuery}"的结果`
+                    : `未找到匹配"${searchQuery}"的用户`
+                  }
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-gray-500 dark:text-gray-400 text-xs">
+                  (全部 {getTotalUserCount} 个用户)
+                </span>
+                <button
+                  onClick={() => {
+                    setPreviousResultsCount(currentResultsCount);
+                    setSearchQuery('');
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+                >
+                  <XIcon className="h-3 w-3" />
+                  清除搜索
+                </button>
+              </div>
             </div>
-            {previousResultsCount !== null && currentResultsCount !== previousResultsCount && (
-              <span className="text-gray-500 dark:text-gray-400 text-xs">
-                (共 {getTotalUserCount} 个用户)
-              </span>
+            
+            {previousResultsCount !== null && currentResultsCount !== previousResultsCount && searchQuery.trim() && (
+              <div className="mt-1 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+                <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                </svg>
+                <span>
+                  {currentResultsCount > previousResultsCount 
+                    ? `新增 ${currentResultsCount - previousResultsCount} 个结果` 
+                    : `减少 ${previousResultsCount - currentResultsCount} 个结果`
+                  }
+                </span>
+              </div>
             )}
           </div>
         )}
