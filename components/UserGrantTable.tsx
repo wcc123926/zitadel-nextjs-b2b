@@ -34,6 +34,9 @@ export default function UserGrantTable() {
   const [isSearching, setIsSearching] = useState(false);
   const [previousResultsCount, setPreviousResultsCount] = useState<number | null>(null);
   const [showSearchAnimation, setShowSearchAnimation] = useState(false);
+  const [isClearingSearch, setIsClearingSearch] = useState(false);
+  const [searchQueryBeforeClear, setSearchQueryBeforeClear] = useState<string>('');
+  const [searchResultsChanged, setSearchResultsChanged] = useState(false);
   
   const [userSearchQuery, setUserSearchQuery] = useState<string>('');
   const [selectedUserId, setSelectedUserId] = useState<string>('');
@@ -466,7 +469,9 @@ export default function UserGrantTable() {
       <div className="mb-6">
         <div className="relative max-w-md">
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            <SearchIcon className="h-5 w-5 text-gray-400" />
+            <SearchIcon className={`h-5 w-5 transition-colors duration-200 ${
+              searchQuery.trim() ? 'text-blue-500' : 'text-gray-400'
+            }`} />
           </div>
           <input
             type="text"
@@ -478,79 +483,137 @@ export default function UserGrantTable() {
               }
               setSearchQuery(e.target.value);
             }}
-            className={`w-full pl-10 pr-10 py-2 border rounded-md shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-sm transition-all ${
-              showSearchAnimation ? 'scale-[1.01]' : 'scale-100'
+            onInput={() => {
+              if (searchQuery.trim()) {
+                setSearchResultsChanged(true);
+                setTimeout(() => setSearchResultsChanged(false), 300);
+              }
+            }}
+            className={`w-full pl-10 pr-12 py-3 border-2 rounded-lg shadow-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:ring-4 focus:ring-blue-200 dark:focus:ring-blue-800 focus:border-blue-500 text-sm transition-all duration-200 ${
+              showSearchAnimation ? 'scale-[1.01] shadow-md' : 'scale-100'
             } ${
               searchQuery.trim() 
-                ? 'border-blue-400 dark:border-blue-600' 
+                ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-900/20' 
                 : 'border-gray-300 dark:border-gray-600'
             }`}
           />
           {searchQuery && (
             <button
               onClick={() => {
+                setSearchQueryBeforeClear(searchQuery);
                 setPreviousResultsCount(currentResultsCount);
+                setIsClearingSearch(true);
                 setSearchQuery('');
+                setTimeout(() => setIsClearingSearch(false), 500);
               }}
-              className="absolute inset-y-0 right-0 pr-3 flex items-center hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+              className="absolute inset-y-0 right-0 pr-2 flex items-center justify-center w-10 h-10 rounded-full hover:bg-gray-100 dark:hover:bg-gray-600 transition-all duration-200 group"
             >
-              <XIcon className="h-5 w-5 text-gray-400" />
+              <XIcon className="h-5 w-5 text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-200 transition-colors" />
             </button>
           )}
         </div>
         
-        {searchQuery.trim() && (
-          <div className="mt-2">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 text-sm">
-              <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full transition-all duration-300 ${
+        {(searchQuery.trim() || isClearingSearch) && (
+          <div className="mt-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 text-sm">
+              <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full transition-all duration-300 shadow-sm ${
                 currentResultsCount > 0 
-                  ? 'bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-300' 
-                  : 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300'
+                  ? 'bg-green-100 dark:bg-green-900/50 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-800' 
+                  : 'bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
               } ${
-                showSearchAnimation ? 'scale-[1.02]' : 'scale-100'
+                showSearchAnimation ? 'scale-[1.02] shadow-md' : 'scale-100'
               }`}>
                 {currentResultsCount > 0 ? (
-                  <CheckIcon className="h-4 w-4 flex-shrink-0" />
+                  <div className="flex-shrink-0 w-5 h-5 rounded-full bg-green-500 dark:bg-green-400 flex items-center justify-center">
+                    <CheckIcon className="h-3 w-3 text-white" />
+                  </div>
                 ) : (
-                  <SearchIcon className="h-4 w-4 flex-shrink-0" />
+                  <div className="flex-shrink-0 w-5 h-5 rounded-full bg-amber-500 dark:bg-amber-400 flex items-center justify-center">
+                    <SearchIcon className="h-3 w-3 text-white" />
+                  </div>
                 )}
-                <span className="font-medium whitespace-nowrap">
-                  {currentResultsCount > 0
-                    ? `找到 ${currentResultsCount} 个匹配"${searchQuery}"的结果`
-                    : `未找到匹配"${searchQuery}"的用户`
-                  }
-                </span>
+                <div className="flex flex-col">
+                  <span className="font-bold text-sm">
+                    {currentResultsCount > 0
+                      ? `${currentResultsCount} 个结果`
+                      : `无匹配结果`
+                    }
+                  </span>
+                  <span className="text-xs opacity-80">
+                    {currentResultsCount > 0
+                      ? `匹配"${searchQuery || searchQueryBeforeClear}"`
+                      : `搜索"${searchQuery || searchQueryBeforeClear}"`
+                    }
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="text-gray-500 dark:text-gray-400 text-xs">
-                  (全部 {getTotalUserCount} 个用户)
-                </span>
-                <button
-                  onClick={() => {
-                    setPreviousResultsCount(currentResultsCount);
-                    setSearchQuery('');
-                  }}
-                  className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 rounded hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-                >
-                  <XIcon className="h-3 w-3" />
-                  清除搜索
-                </button>
+              <div className="flex items-center gap-3">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-100 dark:bg-gray-800 rounded-md">
+                  <svg className="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                  <span className="text-sm text-gray-600 dark:text-gray-300">
+                    全部 {getTotalUserCount} 个用户
+                  </span>
+                </div>
+                {currentResultsCount !== getTotalUserCount && (
+                  <button
+                    onClick={() => {
+                      if (searchQuery.trim()) {
+                        setSearchQueryBeforeClear(searchQuery);
+                        setPreviousResultsCount(currentResultsCount);
+                        setIsClearingSearch(true);
+                      }
+                      setSearchQuery('');
+                      setTimeout(() => setIsClearingSearch(false), 500);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 rounded-md hover:bg-blue-200 dark:hover:bg-blue-800 transition-all duration-200 font-medium text-sm"
+                  >
+                    <XIcon className="h-4 w-4" />
+                    显示全部
+                  </button>
+                )}
               </div>
             </div>
             
-            {previousResultsCount !== null && currentResultsCount !== previousResultsCount && searchQuery.trim() && (
-              <div className="mt-1 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+            {searchResultsChanged && searchQuery.trim() && (
+              <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full text-xs font-medium">
                 <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
                 </svg>
-                <span>
-                  {currentResultsCount > previousResultsCount 
-                    ? `新增 ${currentResultsCount - previousResultsCount} 个结果` 
-                    : `减少 ${previousResultsCount - currentResultsCount} 个结果`
-                  }
-                </span>
+                结果已更新
               </div>
             )}
+            
+            {previousResultsCount !== null && currentResultsCount !== previousResultsCount && searchQuery.trim() && (
+              <div className="mt-2 flex items-center gap-2">
+                {currentResultsCount > previousResultsCount ? (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-green-50 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-full text-xs">
+                    <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 10l7-7m0 0l7 7m-7-7v18" />
+                    </svg>
+                    新增 {currentResultsCount - previousResultsCount} 个结果
+                  </div>
+                ) : (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-orange-50 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 rounded-full text-xs">
+                    <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+                    </svg>
+                    减少 {previousResultsCount - currentResultsCount} 个结果
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        
+        {isClearingSearch && (
+          <div className="mt-2 inline-flex items-center gap-2 px-3 py-1.5 bg-gray-100 dark:bg-gray-800 rounded-md text-sm text-gray-600 dark:text-gray-300">
+            <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            正在恢复全部列表...
           </div>
         )}
       </div>
@@ -643,19 +706,19 @@ export default function UserGrantTable() {
                           <div className="flex flex-col sm:flex-row gap-2 sm:gap-1 sm:space-x-2">
                             <button
                               onClick={() => handleEditGrant(user)}
-                              className="flex items-center justify-center p-2 sm:p-1.5 text-blue-400 hover:text-blue-300 bg-blue-900/30 sm:bg-transparent hover:bg-blue-900/50 rounded transition-all group-hover:scale-105"
+                              className="flex items-center justify-center gap-1.5 px-3 sm:px-2 py-2.5 sm:py-1.5 text-blue-600 dark:text-blue-400 bg-blue-100 dark:bg-blue-900/40 hover:bg-blue-200 dark:hover:bg-blue-800 rounded-lg sm:rounded-md transition-all group-hover:shadow-sm shadow-sm sm:shadow-none"
                               title={user.roleKeys && user.roleKeys.length > 0 ? "编辑角色" : "添加角色"}
                             >
-                              <PencilIcon className="w-4 h-4" />
-                              <span className="sm:hidden ml-1 text-xs">编辑</span>
+                              <PencilIcon className="w-4 h-4 flex-shrink-0" />
+                              <span className="sm:hidden text-xs font-medium">编辑</span>
                             </button>
                             <button
                               onClick={() => handleDeleteGrant(user)}
-                              className="flex items-center justify-center p-2 sm:p-1.5 text-red-400 hover:text-red-300 bg-red-900/30 sm:bg-transparent hover:bg-red-900/50 rounded transition-all group-hover:scale-105"
+                              className="flex items-center justify-center gap-1.5 px-3 sm:px-2 py-2.5 sm:py-1.5 text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/40 hover:bg-red-200 dark:hover:bg-red-800 rounded-lg sm:rounded-md transition-all group-hover:shadow-sm shadow-sm sm:shadow-none"
                               title="移除授权"
                             >
-                              <TrashIcon className="w-4 h-4" />
-                              <span className="sm:hidden ml-1 text-xs">移除</span>
+                              <TrashIcon className="w-4 h-4 flex-shrink-0" />
+                              <span className="sm:hidden text-xs font-medium">移除</span>
                             </button>
                           </div>
                         </td>
@@ -898,36 +961,38 @@ export default function UserGrantTable() {
                     </div>
                   </div>
 
-                  <div className="mt-4 sm:mt-6 flex flex-col sm:flex-row sm:justify-end gap-2 sm:gap-3">
-                    <button
-                      type="button"
-                      className="order-2 sm:order-1 inline-flex justify-center items-center rounded-md border border-zitadelblue-500 bg-zitadelblue-600 px-4 py-2.5 sm:py-2 text-sm font-medium text-gray-200 hover:bg-zitadelblue-500 w-full sm:w-auto transition-colors"
-                      onClick={() => !isUpdating && setEditConfirmOpen(false)}
-                      disabled={isUpdating}
-                    >
-                      返回编辑
-                    </button>
-                    <button
-                      type="button"
-                      className="order-1 sm:order-2 inline-flex justify-center items-center rounded-md border border-transparent bg-blue-600 px-4 py-2.5 sm:py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto transition-all shadow-sm"
-                      onClick={updateUserGrant}
-                      disabled={isUpdating}
-                    >
-                      {isUpdating ? (
-                        <>
-                          <svg className="animate-spin -ml-1 mr-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                          </svg>
-                          确认中...
-                        </>
-                      ) : (
-                        <>
-                          <CheckIcon className="w-4 h-4 mr-2" />
-                          确认修改
-                        </>
-                      )}
-                    </button>
+                  <div className="mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-zitadelblue-600">
+                    <div className="flex flex-col sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+                      <button
+                        type="button"
+                        className="order-2 sm:order-1 inline-flex justify-center items-center rounded-lg border-2 border-gray-300 dark:border-zitadelblue-500 bg-white dark:bg-zitadelblue-600 px-4 py-2.5 sm:py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-zitadelblue-500 focus:outline-none focus:ring-2 focus:ring-gray-300 dark:focus:ring-zitadelaccent-500 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-zitadelblue-700 w-full sm:w-auto transition-all shadow-sm"
+                        onClick={() => !isUpdating && setEditConfirmOpen(false)}
+                        disabled={isUpdating}
+                      >
+                        <span>返回编辑</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="order-1 sm:order-2 inline-flex justify-center items-center rounded-lg border-2 border-blue-600 bg-blue-600 px-5 py-2.5 sm:py-2 text-sm font-bold text-white hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-zitadelblue-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-blue-600 w-full sm:w-auto transition-all shadow-md shadow-blue-500/30"
+                        onClick={updateUserGrant}
+                        disabled={isUpdating}
+                      >
+                        {isUpdating ? (
+                          <>
+                            <svg className="animate-spin -ml-1 mr-2 h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span className="font-bold">正在更新...</span>
+                          </>
+                        ) : (
+                          <>
+                            <CheckIcon className="w-5 h-5 mr-2" />
+                            <span className="font-bold">确认修改</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </Dialog.Panel>
               </Transition.Child>
@@ -983,36 +1048,38 @@ export default function UserGrantTable() {
                     </div>
                   </div>
 
-                  <div className="mt-4 sm:mt-6 flex flex-col sm:flex-row sm:justify-end gap-2 sm:gap-3">
-                    <button
-                      type="button"
-                      className="order-2 sm:order-1 inline-flex justify-center items-center rounded-md border border-zitadelblue-500 bg-zitadelblue-600 px-4 py-2.5 sm:py-2 text-sm font-medium text-gray-200 hover:bg-zitadelblue-500 w-full sm:w-auto transition-colors"
-                      onClick={() => !isDeleting && setDeleteModalOpen(false)}
-                      disabled={isDeleting}
-                    >
-                      取消
-                    </button>
-                    <button
-                      type="button"
-                      className="order-1 sm:order-2 inline-flex justify-center items-center rounded-md border border-transparent bg-red-600 px-4 py-2.5 sm:py-2 text-sm font-medium text-white hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto transition-all shadow-sm"
-                      onClick={deleteUserGrant}
-                      disabled={isDeleting}
-                    >
-                      {isDeleting ? (
-                        <>
-                          <svg className="animate-spin -ml-1 mr-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                          </svg>
-                          移除中...
-                        </>
-                      ) : (
-                        <>
-                          <TrashIcon className="w-4 h-4 mr-2" />
-                          确认移除
-                        </>
-                      )}
-                    </button>
+                  <div className="mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-zitadelblue-600">
+                    <div className="flex flex-col sm:flex-row sm:justify-end gap-2.5 sm:gap-3">
+                      <button
+                        type="button"
+                        className="order-2 sm:order-1 inline-flex justify-center items-center rounded-lg border-2 border-gray-300 dark:border-zitadelblue-500 bg-white dark:bg-zitadelblue-600 px-4 py-2.5 sm:py-2 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-zitadelblue-500 w-full sm:w-auto transition-all shadow-sm"
+                        onClick={() => !isDeleting && setDeleteModalOpen(false)}
+                        disabled={isDeleting}
+                      >
+                        <span>取消</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="order-1 sm:order-2 inline-flex justify-center items-center rounded-lg border-2 border-red-600 bg-red-600 px-5 py-2.5 sm:py-2 text-sm font-bold text-white hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-red-600 w-full sm:w-auto transition-all shadow-md shadow-red-500/30"
+                        onClick={deleteUserGrant}
+                        disabled={isDeleting}
+                      >
+                        {isDeleting ? (
+                          <>
+                            <svg className="animate-spin -ml-1 mr-2 h-5 w-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <span className="font-bold">正在移除...</span>
+                          </>
+                        ) : (
+                          <>
+                            <TrashIcon className="w-5 h-5 mr-2" />
+                            <span className="font-bold">确认移除</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
                 </Dialog.Panel>
               </Transition.Child>
