@@ -1,6 +1,6 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useState, useEffect, useMemo } from 'react';
 import { Dialog, Transition } from '@headlessui/react';
-import { XIcon, UserAddIcon } from '@heroicons/react/outline';
+import { XIcon, UserAddIcon, SearchIcon, CheckIcon, ExclamationIcon } from '@heroicons/react/outline';
 import { getSession } from 'next-auth/react';
 import orgStore from '../lib/org';
 
@@ -8,6 +8,17 @@ interface InviteUserModalProps {
   isOpen: boolean;
   onClose: () => void;
   onUserCreated?: (userData: any) => void;
+}
+
+interface ToastMessage {
+  type: 'success' | 'error';
+  message: string;
+}
+
+interface ProjectOption {
+  id: string;
+  name: string;
+  grantId: string;
 }
 
 export default function InviteUserModal({ isOpen, onClose, onUserCreated }: InviteUserModalProps) {
@@ -19,47 +30,192 @@ export default function InviteUserModal({ isOpen, onClose, onUserCreated }: Invi
   });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  
+  const [selectedProject, setSelectedProject] = useState<string>('');
+  const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
+  const [availableProjects, setAvailableProjects] = useState<ProjectOption[]>([]);
+  const [availableRoles, setAvailableRoles] = useState<string[]>([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
+  const [isLoadingRoles, setIsLoadingRoles] = useState(false);
+  
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
 
-  // Get the current organization from the store
   const org = orgStore((state) => (state as any).org);
+
+  const fetcher = async (url: string, headers: Record<string, string> = {}) => {
+    const session = (await getSession()) as any;
+    return fetch(`${url}`, {
+      method: 'GET',
+      headers: {
+        'content-Type': 'application/json',
+        authorization: `Bearer ${session.accessToken}`,
+        ...headers,
+      },
+    })
+      .then((res) => res.json())
+      .then((resp) => resp ?? [])
+      .catch((error) => {
+        console.error(error);
+        return [];
+      });
+  };
+
+  const fetchProjects = async () => {
+    if (!org?.id) return;
+    setIsLoadingProjects(true);
+    try {
+      const response = await fetcher('/api/grantedprojects', { orgid: org.id });
+      const projects = response.result || response || [];
+      const projectOptions: ProjectOption[] = projects.map((p: any) => ({
+        id: p.projectId,
+        name: p.projectName,
+        grantId: p.grantId,
+      }));
+      setAvailableProjects(projectOptions);
+    } catch (error) {
+      console.error('Error fetching projects:', error);
+      setAvailableProjects([]);
+    } finally {
+      setIsLoadingProjects(false);
+    }
+  };
+
+  const fetchProjectRoles = async (projectId: string) => {
+    if (!projectId || !org?.id) return;
+    setIsLoadingRoles(true);
+    try {
+      const response = await fetcher(`/api/projectroles?projectId=${projectId}&orgId=${org.id}`);
+      const roles = Array.isArray(response) ? response : [];
+      setAvailableRoles(roles);
+    } catch (error) {
+      console.error('Error fetching project roles:', error);
+      setAvailableRoles([]);
+    } finally {
+      setIsLoadingRoles(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && org?.id) {
+      fetchProjects();
+    }
+  }, [isOpen, org?.id]);
+
+  useEffect(() => {
+    if (selectedProject) {
+      fetchProjectRoles(selectedProject);
+      setSelectedRoles([]);
+    } else {
+      setAvailableRoles([]);
+      setSelectedRoles([]);
+    }
+  }, [selectedProject]);
+
+  useEffect(() => {
+    if (toast) {
+      const timer = setTimeout(() => setToast(null), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [toast]);
+
+  const validateField = (name: string, value: string): string => {
+    switch (name) {
+      case 'username':
+        if (!value.trim()) return '用户名不能为空';
+        if (value.trim().length < 2) return '用户名至少2个字符';
+        return '';
+      case 'givenName':
+        if (!value.trim()) return '名不能为空';
+        return '';
+      case 'familyName':
+        if (!value.trim()) return '姓不能为空';
+        return '';
+      case 'email':
+        if (!value.trim()) return '邮箱地址不能为空';
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(value.trim())) return '请输入有效的邮箱地址';
+        return '';
+      case 'project':
+        if (!value && availableProjects.length > 0) return '请选择一个项目';
+        return '';
+      case 'roles':
+        if (selectedProject && value === '[]') return '请至少选择一个角色';
+        return '';
+      default:
+        return '';
+    }
+  };
+
+  const validateForm = (): boolean => {
+    const errors: Record<string, string> = {};
+    const allTouched: Record<string, boolean> = {};
+    
+    const fieldsToValidate = ['username', 'givenName', 'familyName', 'email'];
+    fieldsToValidate.forEach(field => {
+      const error = validateField(field, formData[field as keyof typeof formData]);
+      if (error) errors[field] = error;
+      allTouched[field] = true;
+    });
+    
+    if (availableProjects.length > 0) {
+      const projectError = validateField('project', selectedProject);
+      if (projectError) errors.project = projectError;
+      allTouched.project = true;
+      
+      if (selectedProject) {
+        const rolesError = validateField('roles', JSON.stringify(selectedRoles));
+        if (rolesError) errors.roles = rolesError;
+        allTouched.roles = true;
+      }
+    }
+    
+    setFormErrors(errors);
+    setTouched(allTouched);
+    
+    return Object.keys(errors).length === 0;
+  };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
+    setTouched(prev => ({ ...prev, [name]: true }));
     
-    // Clear error when user starts typing
+    const error = validateField(name, value);
+    setFormErrors(prev => ({ ...prev, [name]: error }));
+    
     if (error) {
       setError('');
     }
   };
 
-  const validateForm = () => {
-    if (!formData.username.trim()) {
-      setError('Username is required.');
-      return false;
-    }
-    if (!formData.givenName.trim()) {
-      setError('Given name is required.');
-      return false;
-    }
-    if (!formData.familyName.trim()) {
-      setError('Family name is required.');
-      return false;
-    }
-    if (!formData.email.trim()) {
-      setError('Email address is required.');
-      return false;
-    }
-    if (!formData.email.includes('@')) {
-      setError('Please enter a valid email address.');
-      return false;
-    }
-    if (!org?.id) {
-      setError('No organization selected.');
-      return false;
-    }
-    return true;
+  const handleProjectChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const value = e.target.value;
+    setSelectedProject(value);
+    setTouched(prev => ({ ...prev, project: true }));
+    
+    const error = validateField('project', value);
+    setFormErrors(prev => ({ ...prev, project: error, roles: '' }));
   };
+
+  const handleRoleChange = (role: string, checked: boolean) => {
+    let newRoles: string[];
+    if (checked) {
+      newRoles = [...selectedRoles, role];
+    } else {
+      newRoles = selectedRoles.filter(r => r !== role);
+    }
+    setSelectedRoles(newRoles);
+    setTouched(prev => ({ ...prev, roles: true }));
+    
+    const error = validateField('roles', JSON.stringify(newRoles));
+    setFormErrors(prev => ({ ...prev, roles: error }));
+  };
+
+  const getSelectedProjectInfo = useMemo(() => {
+    return availableProjects.find(p => p.id === selectedProject);
+  }, [availableProjects, selectedProject]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,30 +246,68 @@ export default function InviteUserModal({ isOpen, onClose, onUserCreated }: Invi
 
       if (!response.ok) {
         const errorData = await response.json();
-        setError(`Error creating user: ${errorData.error || 'Unknown error'}`);
+        const errorMessage = errorData.error || '创建用户时发生未知错误';
+        setError(`创建用户失败: ${errorMessage}`);
+        setToast({ type: 'error', message: `创建用户失败: ${errorMessage}` });
         return;
       }
 
       const userData = await response.json();
       
-      // Reset form
+      if (selectedProject && selectedRoles.length > 0 && getSelectedProjectInfo) {
+        try {
+          const grantResponse = await fetch('/api/usergrants/add', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              authorization: `Bearer ${session.accessToken}`,
+            },
+            body: JSON.stringify({
+              userId: userData.userId,
+              projectId: selectedProject,
+              projectGrantId: getSelectedProjectInfo.grantId,
+              roles: selectedRoles,
+              orgId: org?.id,
+            }),
+          });
+          
+          if (!grantResponse.ok) {
+            console.warn('用户创建成功，但添加授权失败');
+          }
+        } catch (grantError) {
+          console.warn('添加用户授权时出错:', grantError);
+        }
+      }
+      
       setFormData({
         username: '',
         givenName: '',
         familyName: '',
         email: '',
       });
+      setSelectedProject('');
+      setSelectedRoles([]);
+      setFormErrors({});
+      setTouched({});
       
-      // Call success callback
       if (onUserCreated) {
         onUserCreated(userData);
       }
       
-      // Close modal
-      onClose();
+      setToast({ 
+        type: 'success', 
+        message: `成功邀请用户 ${formData.givenName} ${formData.familyName}！邀请邮件已发送至 ${formData.email}` 
+      });
+      
+      setTimeout(() => {
+        onClose();
+      }, 1500);
+      
     } catch (error) {
-      console.error('Error creating user:', error);
-      setError('Error creating user. Please try again.');
+      console.error('创建用户时出错:', error);
+      const errorMessage = error instanceof Error ? error.message : '请稍后重试';
+      setError(`创建用户失败: ${errorMessage}`);
+      setToast({ type: 'error', message: `创建用户失败: ${errorMessage}` });
     } finally {
       setIsLoading(false);
     }
@@ -126,184 +320,338 @@ export default function InviteUserModal({ isOpen, onClose, onUserCreated }: Invi
       familyName: '',
       email: '',
     });
+    setSelectedProject('');
+    setSelectedRoles([]);
     setError('');
+    setFormErrors({});
+    setTouched({});
     setIsLoading(false);
+    setToast(null);
     onClose();
   };
 
+  const InputField = ({ 
+    name, 
+    label, 
+    type = 'text', 
+    placeholder, 
+    required = true 
+  }: { 
+    name: string; 
+    label: string; 
+    type?: string; 
+    placeholder: string; 
+    required?: boolean;
+  }) => {
+    const hasError = touched[name] && formErrors[name];
+    const isValid = touched[name] && !formErrors[name] && formData[name as keyof typeof formData];
+    
+    return (
+      <div>
+        <label className="block text-sm font-medium text-gray-200 mb-1">
+          {label} {required && <span className="text-red-400">*</span>}
+        </label>
+        <div className="relative">
+          <input
+            type={type}
+            name={name}
+            value={formData[name as keyof typeof formData]}
+            onChange={handleInputChange}
+            onBlur={() => setTouched(prev => ({ ...prev, [name]: true }))}
+            className={`w-full rounded-md border bg-zitadelblue-800 text-white shadow-sm focus:ring-2 text-sm sm:text-base placeholder-gray-400 pr-10 ${
+              hasError 
+                ? 'border-red-500 focus:border-red-500 focus:ring-red-500' 
+                : isValid
+                  ? 'border-green-500 focus:border-green-500 focus:ring-green-500'
+                  : 'border-zitadelblue-600 focus:border-zitadelaccent-500 focus:ring-zitadelaccent-500'
+            }`}
+            placeholder={placeholder}
+            required={required}
+          />
+          {hasError && (
+            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+              <ExclamationIcon className="h-5 w-5 text-red-400" />
+            </div>
+          )}
+          {isValid && (
+            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+              <CheckIcon className="h-5 w-5 text-green-400" />
+            </div>
+          )}
+        </div>
+        {hasError && (
+          <p className="mt-1 text-xs text-red-400 flex items-center">
+            <ExclamationIcon className="h-3 w-3 mr-1" />
+            {formErrors[name]}
+          </p>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <Transition appear show={isOpen} as={Fragment}>
-      <Dialog as="div" className="relative z-10" onClose={handleClose}>
-        <Transition.Child
-          as={Fragment}
-          enter="ease-out duration-300"
-          enterFrom="opacity-0"
-          enterTo="opacity-100"
-          leave="ease-in duration-200"
-          leaveFrom="opacity-100"
-          leaveTo="opacity-0"
-        >
-          <div className="fixed inset-0 bg-black bg-opacity-50" />
-        </Transition.Child>
-
-        <div className="fixed inset-0 overflow-y-auto">
-          <div className="flex min-h-full items-center justify-center p-4 text-center">
-            <Transition.Child
-              as={Fragment}
-              enter="ease-out duration-300"
-              enterFrom="opacity-0 scale-95"
-              enterTo="opacity-100 scale-100"
-              leave="ease-in duration-200"
-              leaveFrom="opacity-100 scale-100"
-              leaveTo="opacity-0 scale-95"
-            >
-              <Dialog.Panel className="w-full max-w-md transform overflow-hidden rounded-2xl bg-zitadelblue-700 border border-zitadelblue-600 p-4 sm:p-6 text-left align-middle shadow-xl transition-all">
-                <div className="flex justify-between items-start mb-4">
-                  <Dialog.Title as="h3" className="text-lg font-medium leading-6 text-white pr-4">
-                    Invite New Team Member
-                  </Dialog.Title>
-                  <button
-                    onClick={handleClose}
-                    className="text-gray-400 hover:text-gray-200 flex-shrink-0 p-1"
-                  >
-                    <XIcon className="w-5 h-5" />
-                  </button>
-                </div>
-
-                <div className="mt-2">
-                  <p className="text-sm text-gray-300">
-                    Add a new user to {org?.name || 'the organization'}
-                  </p>
-                </div>
-
-                {/* Error Message Display */}
-                {error && (
-                  <div className="mt-3 p-3 rounded-md bg-red-900/30 border border-red-700">
-                    <div className="flex">
-                      <div className="flex-shrink-0">
-                        <svg className="h-5 w-5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
-                          <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-                        </svg>
-                      </div>
-                      <div className="ml-3">
-                        <p className="text-sm text-red-200">
-                          {error}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
+    <>
+      {toast && (
+        <div className={`fixed top-4 right-4 z-50 max-w-sm w-full sm:max-w-md animate-pulse`}>
+          <div className={`rounded-lg p-4 shadow-lg border ${
+            toast.type === 'success' 
+              ? 'bg-green-900/90 border-green-700 text-green-100' 
+              : 'bg-red-900/90 border-red-700 text-red-100'
+          }`}>
+            <div className="flex items-start">
+              <div className="flex-shrink-0">
+                {toast.type === 'success' ? (
+                  <CheckIcon className="h-5 w-5 text-green-400" />
+                ) : (
+                  <ExclamationIcon className="h-5 w-5 text-red-400" />
                 )}
+              </div>
+              <div className="ml-3 w-0 flex-1">
+                <p className="text-sm font-medium">
+                  {toast.type === 'success' ? '成功' : '错误'}
+                </p>
+                <p className="mt-1 text-sm opacity-90">
+                  {toast.message}
+                </p>
+              </div>
+              <button
+                onClick={() => setToast(null)}
+                className="ml-4 flex-shrink-0 opacity-70 hover:opacity-100"
+              >
+                <XIcon className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
-                <form onSubmit={handleSubmit} className="mt-4 space-y-3 sm:space-y-4">
-                  {/* Username */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-200 mb-1">
-                      Username *
-                    </label>
-                    <input
-                      type="text"
-                      name="username"
-                      value={formData.username}
-                      onChange={handleInputChange}
-                      className="w-full rounded-md border-zitadelblue-600 bg-zitadelblue-800 text-white shadow-sm focus:border-zitadelaccent-500 focus:ring-zitadelaccent-500 text-sm sm:text-base placeholder-gray-400"
-                      placeholder="e.g., john-doe"
-                      required
-                    />
+      <Transition appear show={isOpen} as={Fragment}>
+        <Dialog as="div" className="relative z-10" onClose={handleClose}>
+          <Transition.Child
+            as={Fragment}
+            enter="ease-out duration-300"
+            enterFrom="opacity-0"
+            enterTo="opacity-100"
+            leave="ease-in duration-200"
+            leaveFrom="opacity-100"
+            leaveTo="opacity-0"
+          >
+            <div className="fixed inset-0 bg-black bg-opacity-50" />
+          </Transition.Child>
+
+          <div className="fixed inset-0 overflow-y-auto">
+            <div className="flex min-h-full items-center justify-center p-2 sm:p-4 text-center">
+              <Transition.Child
+                as={Fragment}
+                enter="ease-out duration-300"
+                enterFrom="opacity-0 scale-95"
+                enterTo="opacity-100 scale-100"
+                leave="ease-in duration-200"
+                leaveFrom="opacity-100 scale-100"
+                leaveTo="opacity-0 scale-95"
+              >
+                <Dialog.Panel className="w-full max-w-lg transform overflow-hidden rounded-2xl bg-zitadelblue-700 border border-zitadelblue-600 p-3 sm:p-6 text-left align-middle shadow-xl transition-all max-h-screen overflow-y-auto">
+                  <div className="flex justify-between items-start mb-3 sm:mb-4">
+                    <Dialog.Title as="h3" className="text-base sm:text-lg font-medium leading-6 text-white pr-2 sm:pr-4">
+                      邀请新团队成员
+                    </Dialog.Title>
+                    <button
+                      onClick={handleClose}
+                      className="text-gray-400 hover:text-gray-200 flex-shrink-0 p-1"
+                      disabled={isLoading}
+                    >
+                      <XIcon className="w-5 h-5" />
+                    </button>
                   </div>
 
-                  {/* Given Name */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-200 mb-1">
-                      Given Name *
-                    </label>
-                    <input
-                      type="text"
-                      name="givenName"
-                      value={formData.givenName}
-                      onChange={handleInputChange}
-                      className="w-full rounded-md border-zitadelblue-600 bg-zitadelblue-800 text-white shadow-sm focus:border-zitadelaccent-500 focus:ring-zitadelaccent-500 text-sm sm:text-base placeholder-gray-400"
-                      placeholder="e.g., John"
-                      required
-                    />
+                  <div className="mt-1 sm:mt-2">
+                    <p className="text-xs sm:text-sm text-gray-300">
+                      添加新用户到 {org?.name || '组织'}
+                    </p>
                   </div>
 
-                  {/* Family Name */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-200 mb-1">
-                      Family Name *
-                    </label>
-                    <input
-                      type="text"
-                      name="familyName"
-                      value={formData.familyName}
-                      onChange={handleInputChange}
-                      className="w-full rounded-md border-zitadelblue-600 bg-zitadelblue-800 text-white shadow-sm focus:border-zitadelaccent-500 focus:ring-zitadelaccent-500 text-sm sm:text-base placeholder-gray-400"
-                      placeholder="e.g., Doe"
-                      required
-                    />
-                  </div>
-
-                  {/* Email */}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-200 mb-1">
-                      Email Address *
-                    </label>
-                    <input
-                      type="email"
-                      name="email"
-                      value={formData.email}
-                      onChange={handleInputChange}
-                      className="w-full rounded-md border-zitadelblue-600 bg-zitadelblue-800 text-white shadow-sm focus:border-zitadelaccent-500 focus:ring-zitadelaccent-500 text-sm sm:text-base placeholder-gray-400"
-                      placeholder="e.g., john.doe@company.com"
-                      required
-                    />
-                  </div>
-
-                  {/* Display Name Preview */}
-                  {formData.givenName && formData.familyName && (
-                    <div className="p-3 bg-zitadelblue-800 border border-zitadelblue-600 rounded-md">
-                      <p className="text-sm text-gray-300">
-                        Display Name: <span className="font-medium text-white">{formData.givenName} {formData.familyName}</span>
-                      </p>
+                  {error && (
+                    <div className="mt-3 p-3 rounded-md bg-red-900/30 border border-red-700">
+                      <div className="flex">
+                        <div className="flex-shrink-0">
+                          <ExclamationIcon className="h-5 w-5 text-red-400" />
+                        </div>
+                        <div className="ml-3">
+                          <p className="text-sm text-red-200">
+                            {error}
+                          </p>
+                        </div>
+                      </div>
                     </div>
                   )}
 
-                  <div className="mt-6 flex flex-col sm:flex-row justify-end gap-3 sm:space-x-0">
-                    <button
-                      type="button"
-                      onClick={handleClose}
-                      className="order-2 sm:order-1 inline-flex justify-center rounded-md border border-zitadelblue-500 bg-zitadelblue-600 px-4 py-2 text-sm font-medium text-gray-200 shadow-sm hover:bg-zitadelblue-500 focus:outline-none focus:ring-2 focus:ring-zitadelaccent-500 focus:ring-offset-2 focus:ring-offset-zitadelblue-700"
-                      disabled={isLoading}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="order-1 sm:order-2 inline-flex justify-center items-center rounded-md border border-transparent bg-green-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-green-500 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 focus:ring-offset-zitadelblue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                      disabled={isLoading}
-                    >
-                      {isLoading ? (
-                        <>
-                          <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                          </svg>
-                          Creating...
-                        </>
-                      ) : (
-                        <>
-                          <UserAddIcon className="w-4 h-4 mr-2" />
-                          Create User
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </form>
-              </Dialog.Panel>
-            </Transition.Child>
+                  <form onSubmit={handleSubmit} className="mt-3 sm:mt-4 space-y-3 sm:space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                      <InputField 
+                        name="givenName" 
+                        label="名" 
+                        placeholder="例如：明" 
+                      />
+                      <InputField 
+                        name="familyName" 
+                        label="姓" 
+                        placeholder="例如：张" 
+                      />
+                    </div>
+
+                    <InputField 
+                      name="username" 
+                      label="用户名" 
+                      placeholder="例如：zhangming" 
+                    />
+
+                    <InputField 
+                      name="email" 
+                      label="邮箱地址" 
+                      type="email"
+                      placeholder="例如：zhangming@company.com" 
+                    />
+
+                    {formData.givenName && formData.familyName && (
+                      <div className="p-2 sm:p-3 bg-zitadelblue-800 border border-zitadelblue-600 rounded-md">
+                        <p className="text-xs sm:text-sm text-gray-300">
+                          显示名称: <span className="font-medium text-white">{formData.givenName} {formData.familyName}</span>
+                        </p>
+                      </div>
+                    )}
+
+                    {availableProjects.length > 0 && (
+                      <div className="pt-3 border-t border-zitadelblue-600">
+                        <p className="text-xs sm:text-sm text-gray-400 mb-3">
+                          可选：为用户分配项目角色（也可以稍后添加）
+                        </p>
+                        
+                        <div className="mb-4">
+                          <label className="block text-sm font-medium text-gray-200 mb-1">
+                            选择项目
+                          </label>
+                          <div className="relative">
+                            <select
+                              value={selectedProject}
+                              onChange={handleProjectChange}
+                              onBlur={() => setTouched(prev => ({ ...prev, project: true }))}
+                              disabled={isLoadingProjects || isLoading}
+                              className={`w-full rounded-md border bg-zitadelblue-800 text-white shadow-sm focus:ring-2 text-sm sm:text-base appearance-none pr-10 ${
+                                touched.project && formErrors.project
+                                  ? 'border-red-500 focus:border-red-500 focus:ring-red-500'
+                                  : selectedProject
+                                    ? 'border-green-500 focus:border-green-500 focus:ring-green-500'
+                                    : 'border-zitadelblue-600 focus:border-zitadelaccent-500 focus:ring-zitadelaccent-500'
+                              }`}
+                            >
+                              <option value="">-- 选择项目（可选）--</option>
+                              {availableProjects.map((project) => (
+                                <option key={project.id} value={project.id}>
+                                  {project.name}
+                                </option>
+                              ))}
+                            </select>
+                            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                              <svg className="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                              </svg>
+                            </div>
+                          </div>
+                          {touched.project && formErrors.project && (
+                            <p className="mt-1 text-xs text-red-400 flex items-center">
+                              <ExclamationIcon className="h-3 w-3 mr-1" />
+                              {formErrors.project}
+                            </p>
+                          )}
+                        </div>
+
+                        {selectedProject && (
+                          <div>
+                            <label className="block text-sm font-medium text-gray-200 mb-2">
+                              选择角色 <span className="text-red-400">*</span>
+                            </label>
+                            {isLoadingRoles ? (
+                              <div className="flex items-center text-sm text-gray-400">
+                                <svg className="animate-spin -ml-1 mr-2 h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                加载角色中...
+                              </div>
+                            ) : availableRoles.length > 0 ? (
+                              <div className="space-y-2 sm:space-y-3">
+                                {availableRoles.map((role) => (
+                                  <label 
+                                    key={role} 
+                                    className={`flex items-center p-2 sm:p-3 rounded-md border cursor-pointer transition-colors ${
+                                      selectedRoles.includes(role)
+                                        ? 'bg-zitadelaccent-500/20 border-zitadelaccent-500'
+                                        : 'bg-zitadelblue-800 border-zitadelblue-600 hover:border-zitadelblue-500'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedRoles.includes(role)}
+                                      onChange={(e) => handleRoleChange(role, e.target.checked)}
+                                      className="mr-2 sm:mr-3 rounded border-zitadelblue-600 bg-zitadelblue-800 text-zitadelaccent-500 focus:ring-zitadelaccent-500"
+                                    />
+                                    <span className="text-white text-sm sm:text-base">{role}</span>
+                                  </label>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-sm text-gray-400">该项目暂无可用角色</p>
+                            )}
+                            {touched.roles && formErrors.roles && (
+                              <p className="mt-2 text-xs text-red-400 flex items-center">
+                                <ExclamationIcon className="h-3 w-3 mr-1" />
+                                {formErrors.roles}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-zitadelblue-600">
+                      <div className="flex flex-col sm:flex-row sm:justify-end gap-2 sm:gap-3">
+                        <button
+                          type="button"
+                          onClick={handleClose}
+                          className="order-2 sm:order-1 inline-flex justify-center items-center rounded-md border border-zitadelblue-500 bg-zitadelblue-600 px-4 py-2.5 sm:py-2 text-sm font-medium text-gray-200 shadow-sm hover:bg-zitadelblue-500 focus:outline-none focus:ring-2 focus:ring-zitadelaccent-500 focus:ring-offset-2 focus:ring-offset-zitadelblue-700 w-full sm:w-auto"
+                          disabled={isLoading}
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="submit"
+                          className="order-1 sm:order-2 inline-flex justify-center items-center rounded-md border border-transparent bg-green-600 px-4 py-2.5 sm:py-2 text-sm font-medium text-white shadow-sm hover:bg-green-500 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 focus:ring-offset-zitadelblue-700 disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto transition-all"
+                          disabled={isLoading}
+                        >
+                          {isLoading ? (
+                            <>
+                              <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                              </svg>
+                              邀请中...
+                            </>
+                          ) : (
+                            <>
+                              <UserAddIcon className="w-4 h-4 mr-2" />
+                              邀请用户
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                </Dialog.Panel>
+              </Transition.Child>
+            </div>
           </div>
-        </div>
-      </Dialog>
-    </Transition>
+        </Dialog>
+      </Transition>
+    </>
   );
 }
