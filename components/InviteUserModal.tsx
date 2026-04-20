@@ -354,8 +354,8 @@ export default function InviteUserModal({ isOpen, onClose, onUserCreated }: Invi
     
     return (
       <div>
-        <label className="block text-sm font-medium text-gray-200 mb-1">
-          {label} {required && <span className="text-red-400">*</span>}
+        <label className="block text-sm font-semibold text-gray-100 mb-1.5">
+          {label} {required && <span className="text-red-400 ml-1">*</span>}
         </label>
         <div className="relative">
           <input
@@ -364,32 +364,49 @@ export default function InviteUserModal({ isOpen, onClose, onUserCreated }: Invi
             value={formData[name as keyof typeof formData]}
             onChange={handleInputChange}
             onBlur={() => setTouched(prev => ({ ...prev, [name]: true }))}
-            className={`w-full rounded-md border bg-zitadelblue-800 text-white shadow-sm focus:ring-2 text-sm sm:text-base placeholder-gray-400 pr-10 ${
+            disabled={isLoading}
+            className={`w-full rounded-xl border-2 bg-zitadelblue-800 text-white shadow-md focus:ring-4 text-base px-4 py-3 transition-all duration-200 placeholder-gray-400 ${
               hasError 
-                ? 'border-red-500 focus:border-red-500 focus:ring-red-500' 
+                ? 'border-red-500 focus:border-red-500 focus:ring-red-500/30 shadow-red-500/20' 
                 : isValid
-                  ? 'border-green-500 focus:border-green-500 focus:ring-green-500'
-                  : 'border-zitadelblue-600 focus:border-zitadelaccent-500 focus:ring-zitadelaccent-500'
+                  ? 'border-green-500 focus:border-green-500 focus:ring-green-500/30 shadow-green-500/20'
+                  : 'border-zitadelblue-600 focus:border-zitadelaccent-500 focus:ring-zitadelaccent-500/30 hover:border-zitadelblue-500'
+            } ${
+              isLoading ? 'opacity-60 cursor-not-allowed' : ''
             }`}
             placeholder={placeholder}
             required={required}
           />
           {hasError && (
-            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-              <ExclamationIcon className="h-5 w-5 text-red-400" />
+            <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
+              <div className="w-7 h-7 rounded-full bg-red-500/20 flex items-center justify-center">
+                <ExclamationIcon className="h-4 w-4 text-red-400" />
+              </div>
             </div>
           )}
           {isValid && (
-            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-              <CheckIcon className="h-5 w-5 text-green-400" />
+            <div className="absolute inset-y-0 right-0 pr-4 flex items-center pointer-events-none">
+              <div className="w-7 h-7 rounded-full bg-green-500/20 flex items-center justify-center">
+                <CheckIcon className="h-4 w-4 text-green-400" />
+              </div>
             </div>
           )}
         </div>
         {hasError && (
-          <p className="mt-1 text-xs text-red-400 flex items-center">
-            <ExclamationIcon className="h-3 w-3 mr-1" />
-            {formErrors[name]}
-          </p>
+          <div className="mt-2 flex items-start gap-1.5">
+            <ExclamationIcon className="h-4 w-4 text-red-400 flex-shrink-0 mt-0.5" />
+            <p className="text-sm text-red-300 font-medium">
+              {formErrors[name]}
+            </p>
+          </div>
+        )}
+        {isValid && !hasError && (
+          <div className="mt-2 flex items-center gap-1.5">
+            <CheckIcon className="h-4 w-4 text-green-400 flex-shrink-0" />
+            <p className="text-sm text-green-300 font-medium">
+              格式正确
+            </p>
+          </div>
         )}
       </div>
     );
@@ -398,36 +415,54 @@ export default function InviteUserModal({ isOpen, onClose, onUserCreated }: Invi
   return (
     <>
       {toast && (
-        <div className={`fixed top-4 right-4 z-50 max-w-sm w-full sm:max-w-md animate-pulse`}>
-          <div className={`rounded-lg p-4 shadow-lg border ${
-            toast.type === 'success' 
-              ? 'bg-green-900/90 border-green-700 text-green-100' 
-              : 'bg-red-900/90 border-red-700 text-red-100'
-          }`}>
-            <div className="flex items-start">
-              <div className="flex-shrink-0">
-                {toast.type === 'success' ? (
-                  <CheckIcon className="h-5 w-5 text-green-400" />
-                ) : (
-                  <ExclamationIcon className="h-5 w-5 text-red-400" />
-                )}
+        <div className="fixed top-6 right-6 z-50 max-w-md w-full">
+          <Transition
+            show={true}
+            enter="transition-all duration-300"
+            enterFrom="opacity-0 transform translate-x-full scale-95"
+            enterTo="opacity-100 transform translate-x-0 scale-100"
+            leave="transition-all duration-200"
+            leaveFrom="opacity-100 transform translate-x-0 scale-100"
+            leaveTo="opacity-0 transform translate-x-full scale-95"
+          >
+            <div className={`rounded-2xl p-5 shadow-2xl border-2 ${
+              toast.type === 'success' 
+                ? 'bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-900 dark:to-emerald-900 border-green-500 text-green-900 dark:text-green-100' 
+                : 'bg-gradient-to-r from-red-50 to-rose-50 dark:from-red-900 dark:to-rose-900 border-red-500 text-red-900 dark:text-red-100'
+            }`}>
+              <div className="flex items-start gap-4">
+                <div className={`flex-shrink-0 w-12 h-12 rounded-2xl flex items-center justify-center ${
+                  toast.type === 'success' 
+                    ? 'bg-gradient-to-br from-green-100 to-emerald-100 dark:from-green-800 dark:to-emerald-800' 
+                    : 'bg-gradient-to-br from-red-100 to-rose-100 dark:from-red-800 dark:to-rose-800'
+                }`}>
+                  {toast.type === 'success' ? (
+                    <CheckIcon className="h-7 w-7 text-green-600 dark:text-green-300" />
+                  ) : (
+                    <ExclamationIcon className="h-7 w-7 text-red-600 dark:text-red-300" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-lg font-bold mb-1">
+                    {toast.type === 'success' ? '🎉 邀请成功' : '❌ 邀请失败'}
+                  </p>
+                  <p className="text-base opacity-90 break-words">
+                    {toast.message}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setToast(null)}
+                  className={`flex-shrink-0 p-2 rounded-xl transition-all duration-200 ${
+                    toast.type === 'success' 
+                      ? 'hover:bg-green-100 dark:hover:bg-green-800/50' 
+                      : 'hover:bg-red-100 dark:hover:bg-red-800/50'
+                  }`}
+                >
+                  <XIcon className="h-5 w-5" />
+                </button>
               </div>
-              <div className="ml-3 w-0 flex-1">
-                <p className="text-sm font-medium">
-                  {toast.type === 'success' ? '成功' : '错误'}
-                </p>
-                <p className="mt-1 text-sm opacity-90">
-                  {toast.message}
-                </p>
-              </div>
-              <button
-                onClick={() => setToast(null)}
-                className="ml-4 flex-shrink-0 opacity-70 hover:opacity-100"
-              >
-                <XIcon className="h-5 w-5" />
-              </button>
             </div>
-          </div>
+          </Transition>
         </div>
       )}
 
@@ -619,35 +654,41 @@ export default function InviteUserModal({ isOpen, onClose, onUserCreated }: Invi
                       </div>
                     )}
 
-                    <div className="mt-4 sm:mt-6 pt-3 sm:pt-4 border-t border-zitadelblue-600">
-                      <div className="flex flex-col sm:flex-row sm:justify-end gap-2 sm:gap-3">
-                        <button
-                          type="button"
-                          onClick={handleClose}
-                          className="order-2 sm:order-1 inline-flex justify-center items-center rounded-md border border-zitadelblue-500 bg-zitadelblue-600 px-4 py-2.5 sm:py-2 text-sm font-medium text-gray-200 shadow-sm hover:bg-zitadelblue-500 focus:outline-none focus:ring-2 focus:ring-zitadelaccent-500 focus:ring-offset-2 focus:ring-offset-zitadelblue-700 w-full sm:w-auto"
-                          disabled={isLoading}
-                        >
-                          取消
-                        </button>
+                    <div className="mt-6 pt-4 border-t-2 border-zitadelblue-600/50">
+                      <div className="flex flex-col gap-2.5">
                         <button
                           type="submit"
-                          className="order-1 sm:order-2 inline-flex justify-center items-center rounded-md border border-transparent bg-green-600 px-4 py-2.5 sm:py-2 text-sm font-medium text-white shadow-sm hover:bg-green-500 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 focus:ring-offset-zitadelblue-700 disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto transition-all"
+                          className={`w-full inline-flex justify-center items-center rounded-xl border-2 border-transparent px-6 py-3.5 text-base font-semibold text-white shadow-lg focus:outline-none focus:ring-4 focus:ring-offset-2 focus:ring-offset-zitadelblue-700 transition-all duration-200 ${
+                            isLoading 
+                              ? 'bg-green-700 cursor-wait' 
+                              : 'bg-green-600 hover:bg-green-500 hover:shadow-xl hover:scale-[1.01] focus:ring-green-500/50 active:scale-[0.99]'
+                          } disabled:opacity-50 disabled:cursor-not-allowed`}
                           disabled={isLoading}
                         >
                           {isLoading ? (
                             <>
-                              <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                              <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                               </svg>
-                              邀请中...
+                              <span className="tracking-wide">正在邀请用户...</span>
                             </>
                           ) : (
                             <>
-                              <UserAddIcon className="w-4 h-4 mr-2" />
-                              邀请用户
+                              <div className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center mr-2">
+                                <UserAddIcon className="w-4 h-4" />
+                              </div>
+                              <span className="tracking-wide">邀请用户</span>
                             </>
                           )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleClose}
+                          className="w-full inline-flex justify-center items-center rounded-xl border-2 border-zitadelblue-500/50 bg-zitadelblue-700 px-6 py-3 text-base font-medium text-gray-200 shadow-sm hover:bg-zitadelblue-600 hover:border-zitadelblue-400 focus:outline-none focus:ring-4 focus:ring-zitadelaccent-500/30 focus:ring-offset-2 focus:ring-offset-zitadelblue-700 transition-all duration-200 active:scale-[0.99]"
+                          disabled={isLoading}
+                        >
+                          <span className="tracking-wide">取消</span>
                         </button>
                       </div>
                     </div>
