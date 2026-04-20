@@ -254,6 +254,12 @@ export default function InviteUserModal({ isOpen, onClose, onUserCreated }: Invi
 
       const userData = await response.json();
       
+      const userInfo = {
+        givenName: formData.givenName.trim(),
+        familyName: formData.familyName.trim(),
+        email: formData.email.trim(),
+      };
+      
       if (selectedProject && selectedRoles.length > 0 && getSelectedProjectInfo) {
         try {
           const grantResponse = await fetch('/api/usergrants/add', {
@@ -296,7 +302,7 @@ export default function InviteUserModal({ isOpen, onClose, onUserCreated }: Invi
       
       setToast({ 
         type: 'success', 
-        message: `成功邀请用户 ${formData.givenName} ${formData.familyName}！邀请邮件已发送至 ${formData.email}` 
+        message: `成功邀请用户 ${userInfo.givenName} ${userInfo.familyName}！邀请邮件已发送至 ${userInfo.email}` 
       });
       
       setTimeout(() => {
